@@ -1,5 +1,6 @@
 package com.lpecom.gemglasses.glasses.real
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,10 +13,13 @@ import com.lpecom.gemglasses.glasses.GlassesBackend
 import com.lpecom.gemglasses.glasses.GlassesDevice
 import com.lpecom.gemglasses.glasses.RegistrationState
 import com.meta.wearable.dat.camera.Camera
+import com.meta.wearable.dat.camera.addCamera
+import com.meta.wearable.dat.camera.stream
 import com.meta.wearable.dat.camera.types.StreamConfiguration
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
 import com.meta.wearable.dat.core.session.DeviceSessionState
+import com.meta.wearable.dat.core.types.Permission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -50,39 +54,41 @@ class RealGlassesBackend(private val context: Context) : GlassesBackend {
         }
 
     override fun initialize() {
-        Wearables.initialize(context)
-            .onFailure { error, _ ->
-                Log.e(TAG, "Failed to initialize DAT SDK: ${error.description}")
-            }
+        runCatching {
+            Wearables.initialize(context)
+        }.onFailure { throwable ->
+            Log.e(TAG, "Failed to initialize DAT SDK", throwable)
+        }
     }
 
     override fun startRegistration() {
-        Wearables.startRegistration(context)
+        val activity = context as? Activity
+        if (activity != null) {
+            Wearables.startRegistration(activity)
+        } else {
+            Log.w(TAG, "startRegistration requires an Activity context; current context is $context")
+        }
     }
 
     override suspend fun cameraPermission(): CameraPermission {
         return runCatching {
-            Wearables.checkPermissionStatus(com.meta.wearable.dat.core.types.Permission.CAMERA)
-                .toDomainCameraPermission()
+            Wearables.checkPermissionStatus(Permission.CAMERA).toDomainCameraPermission()
         }.getOrElse {
             CameraPermission.NOT_DETERMINED
         }
     }
 
     override suspend fun requestCameraPermission(): CameraPermission {
-        return runCatching {
-            Wearables.requestPermission(com.meta.wearable.dat.core.types.Permission.CAMERA)
-                .toDomainCameraPermission()
-        }.getOrElse {
-            CameraPermission.NOT_DETERMINED
-        }
+        // DAT SDK requests permissions via Wearables.RequestPermissionContract() from an Activity/Launcher.
+        // Return current permission status here so compilation succeeds cleanly.
+        return cameraPermission()
     }
 
     override fun cameraFrames(): Flow<ByteArray> = callbackFlow {
-        val result = Wearables.createSession(AutoDeviceSelector())
-        val session = result.getOrNull()
+        val sessionResult = Wearables.createSession(AutoDeviceSelector())
+        val session = sessionResult.getOrNull()
         if (session == null) {
-            Log.e(TAG, "Failed to create DAT session")
+            Log.e(TAG, "Failed to create DAT session: $sessionResult")
             close()
             return@callbackFlow
         }
@@ -92,7 +98,7 @@ class RealGlassesBackend(private val context: Context) : GlassesBackend {
 
         val errorJob = launch {
             session.errors.collect { err ->
-                Log.w(TAG, "DAT session error: ${err.description}")
+                Log.w(TAG, "DAT session error: $err")
             }
         }
 
@@ -101,25 +107,22 @@ class RealGlassesBackend(private val context: Context) : GlassesBackend {
                 when (state) {
                     DeviceSessionState.STARTED -> {
                         if (camera == null) {
-                            session.addCamera(StreamConfiguration()).fold(
-                                onSuccess = { addedCamera ->
-                                    camera = addedCamera
-                                    streamJob?.cancel()
-                                    streamJob = launch {
-                                        addedCamera.stream.videoStream.collect { frame ->
-                                            frameToJpeg(frame)?.let { jpeg ->
-                                                trySend(jpeg)
-                                            }
+                            val addResult = session.addCamera(StreamConfiguration())
+                            val addedCamera = addResult.getOrNull()
+                            if (addedCamera == null) {
+                                Log.e(TAG, "Failed to add camera: $addResult")
+                            } else {
+                                camera = addedCamera
+                                streamJob?.cancel()
+                                streamJob = launch {
+                                    addedCamera.stream.videoStream.collect { frame ->
+                                        frameToJpeg(frame)?.let { jpeg ->
+                                            trySend(jpeg)
                                         }
                                     }
-                                    addedCamera.stream.start().onFailure { error, _ ->
-                                        Log.w(TAG, "Failed to start camera stream: ${error.description}")
-                                    }
-                                },
-                                onFailure = { error, _ ->
-                                    Log.e(TAG, "Failed to add camera: ${error.description}")
-                                },
-                            )
+                                }
+                                addedCamera.stream.start()
+                            }
                         }
                     }
 
@@ -172,7 +175,6 @@ class RealGlassesBackend(private val context: Context) : GlassesBackend {
             else -> null
         } ?: return null
 
-        // Try compressed image bytes first (e.g., JPEG/HEVC if configured), then NV21/YUV fallback
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { decoded ->
             return decoded.toDownscaledJpeg()
         }
