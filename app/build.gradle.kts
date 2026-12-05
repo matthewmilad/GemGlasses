@@ -114,9 +114,11 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.androidx.datastore.preferences)
 
-    // Real Meta DAT SDK only linked when a github_token is present and the flag is on.
+    // Real Meta DAT SDK from Maven Central (no GitHub token required)
     if (useRealGlasses) {
-        implementation(libs.meta.wearables.dat)
+        implementation(libs.mwdat.core)
+        implementation(libs.mwdat.camera)
+    }
     }
 
     testImplementation(libs.junit)
