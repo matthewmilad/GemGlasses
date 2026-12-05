@@ -26,5 +26,19 @@ jobs:
       - name: Unit tests (mock backend)
         run: ./gradlew testDebugUnitTest -Pgemglasses.useRealGlasses=false
 
-      - name: Assemble debug APK (mock backend)
-        run: ./gradlew assembleDebug -Pgemglasses.useRealGlasses=false
+      - name: Assemble debug APK (real glasses)
+        env:
+          ORG_GRADLE_PROJECT_github_actor: ${{ github.actor }}
+          ORG_GRADLE_PROJECT_github_token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          ORG_GRADLE_PROJECT_META_APPLICATION_ID: ${{ secrets.META_APPLICATION_ID }}
+          ORG_GRADLE_PROJECT_META_CLIENT_TOKEN: ${{ secrets.META_CLIENT_TOKEN }}
+          ORG_GRADLE_PROJECT_GEMGLASSES_BACKEND_URL: ${{ secrets.GEMGLASSES_BACKEND_URL }}
+          ORG_GRADLE_PROJECT_GEMGLASSES_APP_SECRET: ${{ secrets.GEMGLASSES_APP_SECRET }}
+        run: ./gradlew assembleDebug -Pgemglasses.useRealGlasses=true
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemglasses-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      
