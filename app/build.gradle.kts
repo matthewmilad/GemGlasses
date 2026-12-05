@@ -119,7 +119,6 @@ dependencies {
         implementation(libs.mwdat.core)
         implementation(libs.mwdat.camera)
     }
-    }
 
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
