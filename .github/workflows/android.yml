@@ -44,3 +44,9 @@ jobs:
           GEMGLASSES_APP_SECRET=$APP_SECRET
           EOF
           ./gradlew assembleDebug -Pgemglasses.useRealGlasses=true
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemglasses-realglasses-debug-apk
+          path: app/build/outputs/apk/debug/**/*.apk
