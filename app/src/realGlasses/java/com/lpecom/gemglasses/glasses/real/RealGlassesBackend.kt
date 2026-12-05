@@ -14,7 +14,6 @@ import com.lpecom.gemglasses.glasses.GlassesDevice
 import com.lpecom.gemglasses.glasses.RegistrationState
 import com.meta.wearable.dat.camera.Camera
 import com.meta.wearable.dat.camera.addCamera
-import com.meta.wearable.dat.camera.stream
 import com.meta.wearable.dat.camera.types.StreamConfiguration
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
@@ -79,8 +78,6 @@ class RealGlassesBackend(private val context: Context) : GlassesBackend {
     }
 
     override suspend fun requestCameraPermission(): CameraPermission {
-        // DAT SDK requests permissions via Wearables.RequestPermissionContract() from an Activity/Launcher.
-        // Return current permission status here so compilation succeeds cleanly.
         return cameraPermission()
     }
 
